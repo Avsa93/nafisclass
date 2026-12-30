@@ -1,9 +1,8 @@
-// Islamic tools: clocks, Hijri date, prayer times, qibla, tasbih, duas, Quran audio, Jawi cards.
+// Islamic tools: clocks, Hijri date, prayer times, qibla, tasbih, duas, Quran audio.
 const HIJRI = [['Muharam', 'Muharram'], ['Safar', 'Safar'], ['Rabiulawal', 'Rabi al-Awwal'], ['Rabiulakhir', 'Rabi al-Thani'], ['Jamadilawal', 'Jumada al-Ula'], ['Jamadilakhir', 'Jumada al-Akhirah'], ['Rejab', 'Rajab'], ['Syaaban', 'Shaaban'], ['Ramadan', 'Ramadan'], ['Syawal', 'Shawwal'], ['Zulkaedah', 'Dhul Qaadah'], ['Zulhijah', 'Dhul Hijjah']];
 const PRAYERS = [['fajr', 'Subuh', 'Fajr'], ['syuruk', 'Syuruk', 'Sunrise'], ['dhuhr', 'Zohor', 'Dhuhr'], ['asr', 'Asar', 'Asr'], ['maghrib', 'Maghrib', 'Maghrib'], ['isha', 'Isyak', 'Isha']];
 const CITIES = [['Kuala Lumpur', 'Asia/Kuala_Lumpur'], ['Makkah', 'Asia/Riyadh'], ['Kaherah|Cairo', 'Africa/Cairo'], ['Istanbul', 'Europe/Istanbul'], ['London', 'Europe/London'], ['Tokyo', 'Asia/Tokyo'], ['Jakarta', 'Asia/Jakarta'], ['Sydney', 'Australia/Sydney'], ['New York', 'America/New_York']];
 const SURAHS = [[1, 'Al-Fatihah'], [36, 'Yasin'], [55, 'Ar-Rahman'], [67, 'Al-Mulk'], [78, 'An-Naba’'], [87, 'Al-A‘la'], [93, 'Ad-Duha'], [94, 'Asy-Syarh'], [95, 'At-Tin'], [97, 'Al-Qadr'], [99, 'Az-Zalzalah'], [103, 'Al-‘Asr'], [105, 'Al-Fil'], [106, 'Quraisy'], [107, 'Al-Ma‘un'], [108, 'Al-Kauthar'], [109, 'Al-Kafirun'], [110, 'An-Nasr'], [111, 'Al-Masad'], [112, 'Al-Ikhlas'], [113, 'Al-Falaq'], [114, 'An-Nas']];
-const JAWI = 'ا alif,ب ba,ت ta,ث tha,ج jim,چ ca,ح ha,خ kha,د dal,ذ zal,ر ra,ز zai,س sin,ش syin,ص sad,ض dad,ط ta (tebal),ظ za,ع ain,غ ghain,ڠ nga,ف fa,ڤ pa,ق qaf,ک kaf,ݢ ga,ل lam,م mim,ن nun,و wau,ۏ va,ه ha,ي ya,ڽ nya'.split(',').map(s => [s.split(' ')[0], s.slice(s.indexOf(' ') + 1)]);
 
 const PT = { zone: null, days: null, err: false };
 const kl = (d = new Date()) => Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur', year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(d).map(p => [p.type, +p.value]));
@@ -87,38 +86,48 @@ const hGo = ref => { HC.ref = ref; HC.sel = null; HC.v++; paintWidgets(); };
 const dailyPick = kind => { const l = D.daily.filter(d => d.kind === kind && d.active).sort((a, b) => a.id < b.id ? -1 : 1); return l[Math.floor((Date.now() + 288e5) / 864e5) % l.length]; };
 const dailyCard = (d, label, cls) => !d ? '' : `<article class="card daily ${cls}"><span class="tag">${label}</span><h3>${esc(pick(d, 'title'))}</h3>${d.arabic ? `<p class="arabic" lang="ar" dir="rtl">${esc(d.arabic)}</p>` : ''}${d.translit ? `<p class="translit">${esc(d.translit)}</p>` : ''}<p>${nl(pick(d, 'body'))}</p>${d.source ? `<small class="muted">${esc(d.source)}</small>` : ''}</article>`;
 
-const TOOLS = { prayer: ['Waktu solat', 'Prayer times'], hijri: ['Kalendar Hijrah', 'Hijri calendar'], qibla: ['Arah kiblat', 'Qibla direction'], tasbih: ['Tasbih digital', 'Digital tasbih'], clock: ['Jam dunia', 'World clock'], quran: ['Audio al-Quran', 'Quran audio'], jawi: ['Kad huruf Jawi', 'Jawi letter cards'], doa: ['Koleksi doa', 'Dua collection'], hadis: ['Koleksi hadis', 'Hadith collection'] };
+const TOOLS = { prayer: ['Waktu solat', 'Prayer times'], hijri: ['Kalendar Hijrah', 'Hijri calendar'], qibla: ['Arah kiblat', 'Qibla direction'], tasbih: ['Tasbih digital', 'Digital tasbih'], clock: ['Jam dunia', 'World clock'], quran: ['Audio al-Quran', 'Quran audio'], doa: ['Koleksi doa', 'Dua collection'], hadis: ['Koleksi hadis', 'Hadith collection'] };
 const toolOn = k => (site().tools || {})[k] !== false;
-let ZONES = null, jawiAt = 0, jawiShow = false;
+let ZONES = null;
+// Dhikr for the digital tasbih: [Arabic, rumi, Malay meaning, English meaning]. Each keeps its own count.
+const DHIKR = { alhamdulillah: ['اَلْحَمْدُ لِلّٰهِ', 'Alhamdulillah', 'Segala puji bagi Allah', 'All praise is for Allah'], allahuakbar: ['اَللّٰهُ أَكْبَرُ', 'Allahuakbar', 'Allah Maha Besar', 'Allah is the Greatest'], astaghfirullah: ['أَسْتَغْفِرُ اللّٰهَ', 'Astaghfirullah', 'Aku memohon ampun kepada Allah', 'I seek forgiveness from Allah'], subhanallah: ['سُبْحَانَ اللّٰهِ', 'Subhanallah', 'Maha Suci Allah', 'Glory be to Allah'] };
+const tasbihState = () => { const s = { goal: 33, k: 'subhanallah', c: {}, ...LS.get('tasbih', {}) }; if (!DHIKR[s.k]) s.k = 'subhanallah'; return s; };
+function tasbihHTML() {
+  const s = tasbihState(), d = DHIKR[s.k];
+  return `<div class="tb2"><div><button class="tasbih" data-act="tasbih" aria-label="${t('Kira zikir', 'Count dhikr')}: ${d[1]}"><b id="tb">${s.c[s.k] || 0}</b><small>/ ${s.goal}</small></button><div class="row center"><button class="btn outline small" data-act="tasbihGoal">${t('Sasaran', 'Goal')}: ${s.goal}</button><button class="btn outline small" data-act="tasbihReset">${t('Set semula', 'Reset')}</button></div></div>
+  <div><div class="dhikr" aria-live="polite"><p id="dhikr" lang="ar" dir="rtl">${d[0]}</p><small><b>${d[1]}</b> · ${t(d[2], d[3])}</small></div><div class="dpick" role="group" aria-label="${t('Pilih zikir', 'Choose a dhikr')}">${Object.entries(DHIKR).map(([k, v]) => `<button data-act="dhikr" data-k="${k}" aria-pressed="${k === s.k}" aria-label="${v[1]}" title="${v[1]}"><span lang="ar" dir="rtl">${v[0]}</span></button>`).join('')}</div></div></div>`;
+}
+const tasbihPaint = act => { $('#tasbihbox').innerHTML = tasbihHTML(); $(`#tasbihbox ${act}`)?.focus(); };
 function viewTools() {
   const box = (k, body, cls = '') => toolOn(k) ? `<section class="card tool ${cls}" id="tool-${k}"><h3>${t(...TOOLS[k])}</h3>${body}</section>` : '';
   const set = kind => D.daily.filter(d => d.kind === kind && d.active);
   if (!ZONES) fetch('https://api.waktusolat.app/zones').then(r => r.json()).then(z => { ZONES = z; const s = $('#zone'); if (s) s.innerHTML = zoneOpts(); }).catch(() => {});
-  const tb = LS.get('tasbih', { n: 0, goal: 33 });
   return `<div class="pagehead"><h1>${t('Alat Islamik', 'Islamic Tools')}</h1><p>${t('Alat harian untuk belajar dan beribadah.', 'Everyday tools for learning and worship.')}</p></div><div class="tools">
   ${box('prayer', `<select id="zone" aria-label="${t('Zon', 'Zone')}">${zoneOpts()}</select><div data-w="prayer"></div><small class="muted">${t('Sumber: data JAKIM melalui waktusolat.app', 'Source: JAKIM data via waktusolat.app')}</small>`, 'wide')}
   ${box('hijri', `<div class="nightbg" aria-hidden="true"><canvas data-w="scene"></canvas></div><p class="big" data-w="hijri"></p><p class="hdate" data-w="date"></p><div data-w="hcal"></div>`, 'night')}
-  ${box('tasbih', `<button class="tasbih" data-act="tasbih" aria-label="${t('Kira zikir', 'Count dhikr')}"><b id="tb">${tb.n}</b><small>/ ${tb.goal}</small></button><div class="row center"><button class="btn outline small" data-act="tasbihGoal">${t('Sasaran', 'Goal')}: ${tb.goal}</button><button class="btn outline small" data-act="tasbihReset">${t('Set semula', 'Reset')}</button></div>`)}
   ${box('qibla', `<div class="compass"><div class="dial" id="dial"><span>${t('U', 'N')}</span><i id="needle"></i></div></div><p id="qtext" class="muted">${t('Tekan butang untuk mengira arah kiblat dari lokasi anda.', 'Press the button to work out the qibla from your location.')}</p><button class="btn" data-act="qibla">${t('Cari arah kiblat', 'Find the qibla')}</button>`)}
-  ${box('jawi', jawiCard())}
+  ${box('tasbih', `<div id="tasbihbox">${tasbihHTML()}</div>`, 'dbl')}
   ${box('quran', `<select id="surah" aria-label="Surah">${SURAHS.map(([n, s]) => `<option value="${n}">${n}. ${esc(s)}</option>`).join('')}</select><audio id="qaudio" controls preload="none" src="https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/1.mp3"></audio><small class="muted">${t('Bacaan: Mishary Rashid Alafasy', 'Reciter: Mishary Rashid Alafasy')}</small>`)}
   ${box('clock', `<div class="clocks" data-w="clocks"></div>`, 'wide')}
   </div>${toolOn('doa') ? `<h2 class="sec" id="tool-doa">${t(...TOOLS.doa)}</h2><div class="grid three">${set('doa').map(d => dailyCard(d, t('DOA', 'DUA'), 'doa')).join('')}</div>` : ''}${toolOn('hadis') ? `<h2 class="sec" id="tool-hadis">${t(...TOOLS.hadis)}</h2><div class="grid three">${set('hadis').map(d => dailyCard(d, t('HADIS', 'HADITH'), 'hadis')).join('')}</div>` : ''}`;
 }
 const zoneOpts = () => (ZONES || [{ jakimCode: zone(), negeri: zone(), daerah: '' }]).map(z => `<option value="${esc(z.jakimCode)}" ${z.jakimCode === zone() ? 'selected' : ''}>${esc(z.negeri)}${z.daerah ? ': ' + esc(z.daerah) : ''}</option>`).join('');
-const jawiCard = () => `<button class="jawi" data-act="jawiFlip"><b lang="ms-Arab" dir="rtl">${JAWI[jawiAt][0]}</b><span>${jawiShow ? esc(JAWI[jawiAt][1]) : t('Apakah huruf ini? Tekan untuk jawapan.', 'Which letter is this? Tap for the answer.')}</span></button><div class="row center"><button class="btn outline small" data-act="jawiNext" data-d="-1" aria-label="${t('Sebelum', 'Previous')}">←</button><small>${jawiAt + 1} / ${JAWI.length}</small><button class="btn outline small" data-act="jawiNext" data-d="1" aria-label="${t('Seterusnya', 'Next')}">→</button></div>`;
-const jawiPaint = () => { $('#tool-jawi').innerHTML = `<h3>${t(...TOOLS.jawi)}</h3>` + jawiCard(); };
 const bearing = (la, lo) => { const r = Math.PI / 180, a = 21.4225 * r, b = (39.8262 - lo) * r; return (Math.atan2(Math.sin(b), Math.cos(la * r) * Math.tan(a) - Math.sin(la * r) * Math.cos(b)) / r + 360) % 360; };
 
 Object.assign(A, {
-  tasbih() { const s = LS.get('tasbih', { n: 0, goal: 33 }); s.n = s.n >= s.goal ? 1 : s.n + 1; LS.set('tasbih', s); $('#tb').textContent = s.n; if (s.n === s.goal) { navigator.vibrate?.(120); toast(t('Alhamdulillah, sasaran tercapai!', 'Alhamdulillah, goal reached!')); } },
-  tasbihReset() { const s = LS.get('tasbih', { goal: 33 }); s.n = 0; LS.set('tasbih', s); $('#tb').textContent = 0; },
-  tasbihGoal() { const s = LS.get('tasbih', { goal: 33 }); s.goal = s.goal === 33 ? 34 : s.goal === 34 ? 100 : 33; s.n = 0; LS.set('tasbih', s); render(); },
+  tasbih() {
+    const s = tasbihState(), n = s.c[s.k] = (s.c[s.k] || 0) >= s.goal ? 1 : (s.c[s.k] || 0) + 1; LS.set('tasbih', s); $('#tb').textContent = n;
+    const el = $('#dhikr'), glow = (r, a) => `0 0 ${r}px rgba(255,190,40,${a}), 0 0 ${r * 2.2}px rgba(255,205,80,${a * .8})`;
+    el.getAnimations().forEach(x => x.cancel()); // restart cleanly on fast taps
+    el.animate([{ color: '#b97700', textShadow: glow(6, 1), offset: 0 }, { color: '#c98500', textShadow: glow(16, 1), offset: .25 }, { color: '#19352f', textShadow: glow(20, 0), offset: 1 }], { duration: 900, easing: 'ease-out' });
+    if (n === s.goal) { navigator.vibrate?.(120); toast(t('Alhamdulillah, sasaran tercapai!', 'Alhamdulillah, goal reached!')); }
+  },
+  dhikr(el) { const s = tasbihState(); s.k = el.dataset.k; LS.set('tasbih', s); tasbihPaint(`[data-k=${s.k}]`); },
+  tasbihReset() { const s = tasbihState(); s.c[s.k] = 0; LS.set('tasbih', s); $('#tb').textContent = 0; },
+  tasbihGoal() { const s = tasbihState(); s.goal = s.goal === 33 ? 34 : s.goal === 34 ? 100 : 33; s.c = {}; LS.set('tasbih', s); tasbihPaint('[data-act=tasbihGoal]'); },
   hMove(el) { const M = hMonth(HC.ref ?? dayTs()); hGo(+el.dataset.d > 0 ? hNext(M) : hPrev(M)); },
   hDay(el) { const ts = +el.dataset.ts; HC.ref ??= ts; HC.sel = HC.sel === ts ? null : ts; HC.v++; paintWidgets(); },
   hToday() { hGo(null); },
-  jawiFlip() { jawiShow = !jawiShow; jawiPaint(); },
-  jawiNext(el) { jawiAt = (jawiAt + +el.dataset.d + JAWI.length) % JAWI.length; jawiShow = false; jawiPaint(); },
   async qibla() {
     try { if (window.DeviceOrientationEvent?.requestPermission) await DeviceOrientationEvent.requestPermission(); } catch {}
     const pos = await new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(ok, no, { timeout: 15000 }) : no()).catch(() => null);
