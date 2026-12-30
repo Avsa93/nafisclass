@@ -32,13 +32,20 @@ function toast(msg, bad) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { el.className = 'toast'; try { el.hidePopover(); } catch {} }, bad ? 6000 : 3200);
 }
 const ERR = {
+  TOO_BIG: () => t('Saiz fail terlalu besar. Sila pilih fail yang tidak melebihi 15 MB.', 'File size is too large. Please select a file that does not exceed 15 MB.'),
+  BAD_TYPE: () => t('Jenis fail ini tidak dibenarkan.', 'This file type is not allowed.'),
+  BAD_AYAT: () => t('Nombor ayat tidak betul untuk surah ini. Sila semak semula.', 'The ayat numbers are not right for this surah. Please check them.'),
+  BAD_DATE: () => t('Tarikh tidak boleh selepas hari ini.', 'The date cannot be after today.'),
+  ALREADY: () => t('Anak ini sudah dipautkan dengan akaun anda.', 'This child is already linked to your account.'),
+  WRONG_ROLE: () => t('Akaun ini didaftarkan untuk bahagian lain.', 'This account is registered for another section.'),
+  SERVER: () => t('Maaf, ada masalah. Sila cuba sekali lagi.', 'Sorry, something went wrong. Please try again.'),
   BAD_CODE: () => t('Kod tidak sah atau telah digunakan.', 'The code is not valid or has been used.'),
   ADMIN_EXISTS: () => t('Akaun pentadbir telah wujud. Sila log masuk.', 'An administrator already exists. Please sign in.'),
   TOO_MANY: () => t('Had cubaan dicapai. Cuba lagi kemudian.', 'Limit reached. Please try again later.'),
   NOT_FOUND: () => t('Kandungan ini tidak lagi tersedia.', 'This content is no longer available.'),
   BAD_INPUT: () => t('Sila semak semula maklumat yang diisi.', 'Please check the details you entered.'),
   LOGIN: () => t('Nama pengguna atau kata laluan salah.', 'Wrong username or password.'),
-  EXISTS: () => t('E-mel ini telah didaftarkan. Sila log masuk.', 'This email is already registered. Please sign in.'),
+  EXISTS: () => t('E-mel atau nombor ini telah didaftarkan. Sila log masuk.', 'This email or number is already registered. Please sign in.'),
   WEAK: () => t('Kata laluan terlalu lemah. Gunakan sekurang-kurangnya 10 aksara.', 'Password is too weak. Use at least 10 characters.'),
   CONFIRM: () => t('Matikan "Confirm email" dalam Supabase (lihat panduan), kemudian cuba lagi.', 'Turn off "Confirm email" in Supabase (see the guide), then try again.'),
   EXPIRED: () => t('Sesi tamat. Sila log masuk semula.', 'Your session ended. Please sign in again.'),
@@ -46,7 +53,7 @@ const ERR = {
   FULL: () => t('Storan pelayar demo penuh.', 'The demo browser storage is full.'),
   NETWORK: () => t('Tiada sambungan ke pelayan. Semak internet dan cuba lagi.', 'Cannot reach the server. Check your internet and try again.')
 };
-function fail(e) { console.error(e); const m = String(e?.message || e); toast(ERR[m] ? ERR[m]() : t('Ralat: ', 'Error: ') + m, true); }
+function fail(e) { console.error(e); const m = String(e?.message || e); toast(ERR[m] ? ERR[m]() : e?.constructor === Error ? m : ERR.SERVER(), true); }
 
 let modalClose = null, modalFrom = null;
 function modal(title, body, { wide, onClose } = {}) {
@@ -90,12 +97,18 @@ const vals = f => Object.fromEntries([...new FormData(f)].filter(([, v]) => type
 const MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ppt: 'application/vnd.ms-powerpoint', pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', mp4: 'video/mp4', webm: 'video/webm' };
 const extOf = n => (String(n).split('.').pop() || '').toLowerCase();
 const kindOf = e => /^(jpe?g|png|webp|gif)$/.test(e) ? 'image' : /^(mp3|m4a|wav|ogg)$/.test(e) ? 'audio' : /^(mp4|webm)$/.test(e) ? 'video' : e === 'pdf' ? 'pdf' : 'office';
-const EXT = { resources: Object.keys(MIME), submissions: ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'webp', 'mp3', 'm4a', 'wav', 'ogg'], media: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp3', 'm4a', 'wav', 'ogg'] };
-const MAXMB = { resources: 50, submissions: 10, media: 5 };
+const EXT = { resources: Object.keys(MIME), submissions: ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'webp', 'mp3', 'm4a', 'wav', 'ogg'], media: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'mp3', 'm4a', 'wav', 'ogg'], murid: ['jpg', 'jpeg', 'png', 'webp'] };
+const MAXMB = 15; // the same limit for every upload; the storage buckets in database.sql enforce it too
+const sizeHint = () => t(`Saiz maksimum: ${MAXMB} MB`, `Maximum size: ${MAXMB} MB`);
 function checkFile(file, bucket) {
   const e = extOf(file.name);
   if (!EXT[bucket].includes(e)) throw Error(t(`Jenis fail .${e} tidak dibenarkan.`, `File type .${e} is not allowed.`));
-  if (file.size > MAXMB[bucket] * 1048576) throw Error(t(`"${file.name}" melebihi had ${MAXMB[bucket]} MB.`, `"${file.name}" is over the ${MAXMB[bucket]} MB limit.`));
+  if (file.size > MAXMB * 1048576) throw Error('TOO_BIG');
   if (!file.size) throw Error(t(`"${file.name}" kosong.`, `"${file.name}" is empty.`));
 }
+// Tell the user straight after choosing, before anything is sent.
+document.addEventListener('change', e => {
+  const x = e.target; if (x.type !== 'file' || !x.dataset.bucket) return;
+  try { [...x.files].forEach(f => checkFile(f, x.dataset.bucket)); } catch (err) { x.value = ''; e.stopImmediatePropagation(); fail(err); }
+}, true);
 const cleanName = n => { const e = extOf(n); return (n.slice(0, -(e.length + 1)).normalize('NFKD').replace(/[^\w-]+/g, '_').replace(/_+/g, '_').slice(0, 60) || 'fail') + '.' + e; };

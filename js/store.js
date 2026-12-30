@@ -30,7 +30,10 @@ const Live = (() => {
     if (c === 'weak_password') throw Error('WEAK');
     if (c === 'email_not_confirmed') throw Error('CONFIRM');
     if (c === '42501' || r.status === 403) throw Error('FORBIDDEN');
-    throw Error(m);
+    if (c === 'over_request_rate_limit' || c === 'over_email_send_rate_limit' || r.status === 429) throw Error('TOO_MANY');
+    if (c === 'email_address_invalid' || c === 'validation_failed') throw Error('BAD_INPUT');
+    if (ERR[m]) throw Error(m);
+    console.error('server:', r.status, c, m); throw Error('SERVER');
   }
   const rest = async (path, o = {}) => out(await net(base + '/rest/v1/' + path, { ...o, headers: await hdr({ 'Content-Type': 'application/json', ...(o.headers || {}) }) }));
   const auth = async (path, body, method = 'POST') => out(await net(base + '/auth/v1/' + path, { method, headers: await hdr({ 'Content-Type': 'application/json' }), body: JSON.stringify(body) }));
@@ -50,7 +53,7 @@ const Live = (() => {
         const x = new XMLHttpRequest(); x.open('POST', `${base}/storage/v1/object/${bucket}/${enc(path)}`);
         for (const k in h) x.setRequestHeader(k, h[k]);
         x.upload.onprogress = e => e.lengthComputable && onp?.(e.loaded / e.total);
-        x.onload = () => { if (x.status < 300) return ok(path); let m; try { m = JSON.parse(x.responseText).message; } catch {} no(Error(/row-level/.test(m) ? 'FORBIDDEN' : m || 'HTTP ' + x.status)); };
+        x.onload = () => { if (x.status < 300) return ok(path); let m; try { m = JSON.parse(x.responseText).message; } catch {} console.error('upload:', x.status, m); no(Error(/row-level/.test(m) ? 'FORBIDDEN' : x.status === 413 || /maximum allowed size|too large/i.test(m) ? 'TOO_BIG' : /mime/i.test(m) ? 'BAD_TYPE' : 'SERVER')); };
         x.onerror = () => no(Error('NETWORK')); x.send(file);
       });
     },
